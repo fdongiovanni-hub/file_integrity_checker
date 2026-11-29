@@ -1,0 +1,42 @@
+severity_levels:
+  critical: 10
+  high: 8
+  medium: 5
+  low: 2
+  informational: 1
+
+path_rules:
+  - pattern: "etc/shadow"
+    severity: critical
+
+  - pattern: "etc/sudoers*"
+    severity: critical
+
+  - pattern: "etc/ssh/*"
+    severity: high
+
+  - pattern: "etc/cron.d/*"
+    severity: high
+
+  - pattern: "etc/hosts"
+    severity: medium
+
+  - pattern: "home/*"
+    severity: medium
+
+  - pattern: "var/www/html/*"
+    severity: medium
+
+change_modifiers:
+  modified: 2
+  added: 2
+  deleted: 2
+  renamed: 1
+  metadata_changed: 2
+
+  SUID_ADDED: 5
+  SGID_ADDED: 4
+  OWNERSHIP_CHANGED: 3
+  INODE_CHANGED: 2
+  TIMESTAMP_ROLLBACK: 3
+  FUTURE_TIMESTAMP: 2

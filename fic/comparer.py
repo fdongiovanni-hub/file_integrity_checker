@@ -1,10 +1,20 @@
-"""comparer.py - compares two snapshots and lists what changed.
+""" comparer.py
+Compares two snapshots and lists what changed.
 
-Change types: added, deleted, renamed, modified, metadata_changed
+Change types:
+    - added
+    - deleted
+    - renamed
+    - modified
+    - metadata_changed
 
-For 'modified' files we also compute the TLSH distance: 0 = identical,
-a small number = small edit, a big number = very different content.
+For modified files, TLSH distance is calculated when possible:
+0 = identical, a small value = similar content,
+a large value = significantly different content.
 """
+
+# TLSH is optional. If the library is unavailable, comparison
+# still works using SHA-256.
 try:
     import tlsh
 except ImportError:
@@ -12,47 +22,129 @@ except ImportError:
 
 
 def tlsh_distance(old_digest, new_digest):
-    """TLSH distance between two digests, or None if one is missing."""
+    """Calculate the TLSH distance between two file digests.
+
+    Args:
+        old_digest: TLSH digest from the older snapshot.
+        new_digest: TLSH digest from the newer snapshot.
+
+    Returns:
+        An integer representing the TLSH distance, or None
+        if TLSH is unavailable or either digest is missing.
+    """
     if tlsh is None or not old_digest or not new_digest:
         return None
+
     return tlsh.diff(old_digest, new_digest)
 
 
 def compare(old, new):
-    """Compare two snapshots (dicts {path: record}). Returns a list of dicts."""
-    changes = []
-    old_paths, new_paths = set(old), set(new)
+    """Compare two snapshots and identify file changes.
 
-    #paths that exist in both snapshots: modified or only metadata changed?
+    Args:
+        old: Dictionary containing records from the older snapshot.
+        new: Dictionary containing records from the newer snapshot.
+
+    Returns:
+        A list of dictionaries describing detected changes.
+
+    Files are classified as modified when their SHA-256 hashes differ.
+    Metadata changes are detected when the content is identical but
+    permissions, ownership, inode or timestamps have changed.
+
+    Renames are identified by matching SHA-256 hashes between
+    deleted and added files.
+    """
+    changes = []
+
+    old_paths = set(old)
+    new_paths = set(new)
+
+    # Metadata attributes monitored for changes between snapshots.
+    tracked_fields = ("mode", "uid", "gid", "inode", "mtime", "ctime")
+
+    # Compare files that exist in both snapshots.
     for path in sorted(old_paths & new_paths):
-        o, n = old[path], new[path]
+        o = old[path]
+        n = new[path]
+
+        # Different SHA-256 hashes indicate a content modification.
         if o["sha256"] != n["sha256"]:
             changes.append({
-                "type": "modified", "path": path,
+                "type": "modified",
+                "path": path,
                 "distance": tlsh_distance(o["tlsh"], n["tlsh"]),
-                "old": o, "new": n})
-        elif (o["mode"], o["uid"], o["gid"]) != (n["mode"], n["uid"], n["gid"]):
-            # Same content, but permissions or owner changed.
-            changes.append({"type": "metadata_changed", "path": path,
-                            "distance": None, "old": o, "new": n})
+                "old": o,
+                "new": n
+            })
 
-    # Paths only on one side are candidates for added/deleted/renamed.
-    deleted = {p: old[p] for p in old_paths - new_paths}
-    added = {p: new[p] for p in new_paths - old_paths}
+        # If content is identical, check for metadata modifications.
+        elif any(
+            o[field] != n[field]
+            for field in tracked_fields
+        ):
+            changes.append({
+                "type": "metadata_changed",
+                "path": path,
+                "distance": None,
+                "old": o,
+                "new": n
+            })
 
-    # Rename = a deleted file and an added file with identical content.
-    deleted_by_hash = {r["sha256"]: p for p, r in deleted.items()}
+    # Identify files that disappeared or appeared between snapshots.
+    deleted = {
+        p: old[p] for p in old_paths - new_paths
+    }
+
+    added = {
+        p: new[p] for p in new_paths - old_paths
+    }
+
+    # A file with an identical SHA-256 hash in both groups is
+    # considered a rename rather than a separate deletion and addition.
+    # Multiple candidates are stored to avoid overwriting identical hashes.
+    deleted_by_hash = {}
+
+    for path, record in deleted.items():
+        deleted_by_hash.setdefault(record["sha256"], []).append(path)
+
     for path in sorted(list(added)):
-        match = deleted_by_hash.get(added[path]["sha256"])
-        if match is not None and match in deleted:
-            changes.append({"type": "renamed", "path": path,
-                            "old_path": match, "distance": 0,
-                            "old": deleted.pop(match), "new": added.pop(path)})
+        digest = added[path]["sha256"]
+        candidates = deleted_by_hash.get(digest, [])
 
-    for path, r in sorted(deleted.items()):
-        changes.append({"type": "deleted", "path": path, "distance": None,
-                        "old": r, "new": None})
-    for path, r in sorted(added.items()):
-        changes.append({"type": "added", "path": path, "distance": None,
-                        "old": None, "new": r})
+        match = next(
+            (p for p in candidates if p in deleted),
+            None
+        )
+
+        if match is not None:
+            changes.append({
+                "type": "renamed",
+                "path": path,
+                "old_path": match,
+                "distance": 0,
+                "old": deleted.pop(match),
+                "new": added.pop(path)
+            })
+
+    # Remaining deleted files are reported separately.
+    for path, record in sorted(deleted.items()):
+        changes.append({
+            "type": "deleted",
+            "path": path,
+            "distance": None,
+            "old": record,
+            "new": None
+        })
+
+    # Remaining added files are reported separately.
+    for path, record in sorted(added.items()):
+        changes.append({
+            "type": "added",
+            "path": path,
+            "distance": None,
+            "old": None,
+            "new": record
+        })
+
     return changes
