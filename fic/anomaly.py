@@ -65,11 +65,15 @@ def detect_anomalies(changes, future_tolerance=300):
             if old["inode"] != new["inode"]:
                 flags.append("INODE_CHANGED")
 
-            # A modification timestamp moving backwards while ctime
-            # advances may indicate suspicious timestamp manipulation.
-            if (new["mtime"] < old["mtime"] and
-                    new["ctime"] > old["ctime"]):
+            # Normal writes only move mtime forward, so an mtime older
+            # than in the earlier snapshot suggests it was set back.
+            if new["mtime"] < old["mtime"]:
                 flags.append("TIMESTAMP_ROLLBACK")
+
+            # A normal write always updates mtime, so changed content with
+            # an identical mtime suggests the original mtime was restored.
+            if change["type"] == "modified" and new["mtime"] == old["mtime"]:
+                flags.append("MTIME_UNCHANGED_ON_MODIFY")
 
         # A modification timestamp significantly ahead of the current
         # system time may indicate an incorrectly set or manipulated time.

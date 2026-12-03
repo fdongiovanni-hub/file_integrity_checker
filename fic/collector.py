@@ -89,7 +89,7 @@ def scan_directory(root, excludes=(), max_depth=None):
                 "gid": st.st_gid,      # group id
                 "inode": st.st_ino,    # changes when a file is replaced
                 "mtime": st.st_mtime,  # last content modification (forgeable)
-                "ctime": st.st_ctime,  # last inode change (NOT forgeable)
+                "ctime": st.st_ctime,  # last inode change (set by kernel; harder to forge)
                 # atime is skipped on purpose: it changes on every read,
                 # so it would create noise.
             }

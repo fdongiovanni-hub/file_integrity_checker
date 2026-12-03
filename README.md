@@ -71,7 +71,8 @@ Supported indicators include:
 | SGID_ADDED | A new SGID permission bit is introduced. |
 | OWNERSHIP_CHANGED | File ownership or group ownership changes. |
 | INODE_CHANGED | The inode number changes. |
-| TIMESTAMP_ROLLBACK | Modification time moves backwards while change time advances. |
+| TIMESTAMP_ROLLBACK | Modification time is older than in the earlier snapshot. |
+| MTIME_UNCHANGED_ON_MODIFY | File content changed but the modification time stayed identical, suggesting the original mtime was restored (timestomping). |
 | FUTURE_TIMESTAMP | Modification time exceeds the current system time by the configured tolerance. |
 
 These indicators do not independently prove malicious activity. They identify events that may require further investigation.
