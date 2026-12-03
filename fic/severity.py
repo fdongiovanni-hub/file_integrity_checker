@@ -44,6 +44,7 @@ DEFAULT_RULES = {
         "OWNERSHIP_CHANGED": 3,
         "INODE_CHANGED": 2,
         "TIMESTAMP_ROLLBACK": 3,
+        "MTIME_UNCHANGED_ON_MODIFY": 3,
         "FUTURE_TIMESTAMP": 2
     }
 }
