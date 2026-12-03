@@ -39,6 +39,10 @@ def cmd_snapshot(args):
     signature to protect the snapshot against undetected modification.
     """
 
+    if not os.path.isdir(args.root):
+        print(f"Error: --root '{args.root}' is not an existing directory.")
+        sys.exit(1)
+
     # Collect hashes and metadata from the monitored directory.
     records = scan_directory(
         args.root,
